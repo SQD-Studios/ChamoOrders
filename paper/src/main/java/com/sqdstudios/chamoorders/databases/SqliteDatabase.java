@@ -122,7 +122,7 @@ public class SqliteDatabase implements DatabaseManager {
         return CompletableFuture.runAsync(() -> {
             try (Connection conn = dataSource.getConnection();
                  PreparedStatement ps = conn.prepareStatement("""
-                         INSERT INTO current_orders (player_uuid, price_per_item, amount, delivered, material, enchantments)
+                         INSERT INTO current_orders (player_uuid, price_per_item, amount, delivered, material, enchantments, order_uuid)
                          values (?, ?, ?, ?, ?, ?)
                          """)
             ) {
@@ -131,7 +131,7 @@ public class SqliteDatabase implements DatabaseManager {
                 ps.setInt(3, order.amount());
                 ps.setInt(4, order.delivered());
 
-                ps.setString(5, order.orderItem().material().key().asString());
+                ps.setString(5, order.orderItem().material().name());
 
                 Map<String, Integer> plain = new HashMap<>();
                 order.orderItem().enchantments().forEach((key, value) -> plain.put(
@@ -140,6 +140,8 @@ public class SqliteDatabase implements DatabaseManager {
                 ));
 
                 ps.setString(6, gson.toJson(plain));
+
+                ps.setString(7, order.orderUuid().toString());
 
                 ps.executeUpdate();
             } catch (SQLException e) {

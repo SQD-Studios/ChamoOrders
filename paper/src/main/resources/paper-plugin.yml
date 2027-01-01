@@ -30,5 +30,8 @@ permissions:
     children:
       chamoorders.admin.reload: true
 
+  chamoorders.orderlimit:
+    default: false
+
   chamoorders.orderlimit.<limit>:
     default: false

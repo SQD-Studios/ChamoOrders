@@ -34,6 +34,7 @@ database:
 orders:
   new-order-settings:
     default-max-orders: 3 # Set -1 to allow infinite. You can set permissions like chamoorders.orderlimit.(number of orders) for a different one
+    order-limit: 90
 
   # Item settings
   items:
@@ -62,6 +63,8 @@ inventory:
     lore:
       - ""
       - "<dark_gray>%price% each"
+      - ""
+      - "<gray>%enchantments%"
       - "<dark_gray>%delivered%/%amount% Delivered"
 
 # Configuration Done! Such a small config

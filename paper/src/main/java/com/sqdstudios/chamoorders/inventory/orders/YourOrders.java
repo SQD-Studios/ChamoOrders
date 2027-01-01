@@ -67,7 +67,7 @@ public class YourOrders implements GuiListener.ChamoGui {
 
         int currentOrderIndex = 0;
         for (Order order : orders) {
-            inventory.setItem(currentOrderIndex, order.orderItem().getItem());
+            inventory.setItem(currentOrderIndex, order.orderItem().getItem(plugin, order));
             currentOrderIndex++;
         }
 
@@ -103,7 +103,7 @@ public class YourOrders implements GuiListener.ChamoGui {
     }
 
     private int howManyOrdersCanHave() {
-        for (int i = inventory.getSize(); i > 0; i--) {
+        for (int i = plugin.getConfig().getInt("orders.new-order-settings.order-limit"); i > 0; i--) {
             if (player.hasPermission("chamoorders.orderlimit." + i)) {
                 return i;
             }
@@ -168,7 +168,7 @@ public class YourOrders implements GuiListener.ChamoGui {
                                                                     amount,
                                                                     0,
                                                                     player,
-                                                                    player.getUniqueId()
+                                                                    UUID.randomUUID()
                                                             );
                                                             EconomyUtil.TransactionType transactionType = EconomyUtil.withdrawPlayer(player, price * amount);
                                                             if (transactionType.isSuccess()) {

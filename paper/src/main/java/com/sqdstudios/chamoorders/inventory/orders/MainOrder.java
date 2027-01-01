@@ -329,7 +329,7 @@ public class MainOrder implements GuiListener.ChamoGui {
     }
 
     private @NotNull ItemStack createOrderItem(@NotNull Order def) {
-        ItemStack item = def.orderItem().getItem();
+        ItemStack item = def.orderItem().getItem(plugin, def);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
             Map<?, ?> placeholders = Map.of("material", def.orderItem().material().toString(), "price", def.pricePerItem(), "delivered", def.delivered(), "amount", def.amount());

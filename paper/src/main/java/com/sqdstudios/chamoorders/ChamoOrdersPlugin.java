@@ -8,7 +8,6 @@ import com.sqdstudios.chamoorders.databases.MySqlDatabase;
 import com.sqdstudios.chamoorders.databases.SqliteDatabase;
 import com.sqdstudios.chamoorders.papi.ChamoOrdersPlaceholderApi;
 import com.sqdstudios.sqdlib.paper.chamogui.listener.GuiListener;
-import com.sqdstudios.sqdlib.paper.dialog.SimpleDialog;
 import com.sqdstudios.sqdlib.paper.econ.EconomyUtil;
 import com.sqdstudios.sqdlib.paper.util.ConfigUtil;
 import com.sqdstudios.sqdlib.paper.util.DebugLogger;
@@ -16,7 +15,9 @@ import com.sqdstudios.sqdlib.paper.util.LanguageUtil;
 import com.sqdstudios.sqdlib.paper.util.LoggerUtil;
 import com.sqdstudios.sqdlib.util.log.LogType;
 import dev.faststats.ErrorTracker;
-import dev.faststats.bukkit.BukkitContext;
+import dev.faststats.FastStatsContext;
+import dev.faststats.Metrics;
+import dev.faststats.bukkit.FastStatsBukkit;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.ServicePriority;
@@ -27,13 +28,16 @@ import org.jspecify.annotations.NonNull;
 public class ChamoOrdersPlugin extends JavaPlugin implements ChamoOrdersApi {
 
     private LanguageUtil languageUtil;
-    private SimpleDialog dialogUtil;
     private DatabaseManager databaseManager;
 
 
-    private final BukkitContext fastStats = new BukkitContext.Factory(this, "5a479db4d8148ff3071847a38980ebe4")
-            .errorTrackerService(ErrorTracker.contextAware())
-            .create();
+    public static final ErrorTracker ERROR_TRACKER = ErrorTracker.contextAware();
+
+    private final FastStatsContext fastStats = FastStatsBukkit.builder(this)
+            .token("5a479db4d8148ff3071847a38980ebe4")
+            .errorTrackerService(ERROR_TRACKER)
+            .metrics(Metrics.Factory::create)
+            .build();
 
     @Override
     public void onEnable() {

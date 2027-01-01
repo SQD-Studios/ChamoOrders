@@ -22,6 +22,7 @@ public class AdminCommand {
 
     @Executes
     public void execute(CommandSender sender) {
+        // TODO Open admin gui
     }
 
     @Executes("reload")
