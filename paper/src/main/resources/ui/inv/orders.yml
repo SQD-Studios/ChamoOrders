@@ -1,13 +1,23 @@
 title: "Orders (Page %page%)"
 size: 54
+
+# 1 = slot reserved for orders, 0 = slot reserved for buttons
+# Each row represents 9 slots, matching the inventory size.
+order-places:
+  - "0 0 0 0 0 0 0 0 0"
+  - "0 1 1 1 1 1 1 1 0"
+  - "0 1 1 1 1 1 1 1 0"
+  - "0 1 1 1 1 1 1 1 0"
+  - "0 1 1 1 1 1 1 1 0"
+  - "0 0 0 0 0 0 0 0 0"
+
 slots:
   yourordergui:
     slot: 47
     type: OpenYourOrderGui
     material: CHEST
     name: "<white>Your Orders"
-    lore:
-      -
+    lore: [ ]
   search:
     slot: 46
     type: SearchSlot
@@ -21,22 +31,20 @@ slots:
     type: NextPage
     material: GREEN_STAINED_GLASS_PANE
     name: "<b><green>Next Page"
-    lore:
-      -
+    lore: [ ]
   lastpage:
     slot: 52
     type: PreviousPage
     material: RED_STAINED_GLASS_PANE
     name: "<b><red>Previous Page"
-    lore:
-      -
+    lore: [ ]
   filter:
     slot: 45
     type: FilterSlot
     material: EMERALD
     name: <white>Filter
     lore:
-      - "<gray>Click to change"
+      - "<gray>Click to change sorting"
       - ""
-      - "<white> %most_per_item%"
-      - "<white> %most_paid%"
+      - "<white>- %most_per_item%"
+      - "<white>- %most_paid%"

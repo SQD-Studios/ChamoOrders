@@ -61,10 +61,11 @@ inventory:
   order-items:
     name: "%material%"
     lore:
-      - ""
-      - "<dark_gray>%price% each"
-      - ""
       - "<gray>%enchantments%"
+      - ""
+      - "<white>%price% <dark_gray>each"
       - "<dark_gray>%delivered%/%amount% Delivered"
+      - ""
+      - "<gray>Click to deliver items"
 
 # Configuration Done! Such a small config

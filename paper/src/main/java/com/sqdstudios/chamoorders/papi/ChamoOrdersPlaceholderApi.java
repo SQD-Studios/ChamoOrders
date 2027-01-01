@@ -1,13 +1,16 @@
 package com.sqdstudios.chamoorders.papi;
 
-import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import com.sqdstudios.chamoorders.ChamoOrdersPlugin;
+import com.sqdstudios.chamoorders.orders.OrderManager;
+import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Locale;
+
 /**
- * PlaceholderAPI expansion for ChamoItemSkins.
+ * PlaceholderAPI expansion for ChamoOrders.
  */
 public final class ChamoOrdersPlaceholderApi extends PlaceholderExpansion {
 
@@ -40,8 +43,20 @@ public final class ChamoOrdersPlaceholderApi extends PlaceholderExpansion {
 
     @Override
     public @Nullable String onPlaceholderRequest(Player player, @NotNull String params) {
-        if (player == null) return null;
-        // TODO Future™ placeholders
-        return null;
+        if (player == null) {
+            return null;
+        }
+
+        OrderManager orderManager = plugin.getOrderManager();
+
+        return switch (params.toLowerCase(Locale.ROOT)) {
+            case "orders", "order_count", "player_orders" ->
+                    String.valueOf(orderManager.countPlayerOrders(player));
+            case "max_orders" ->
+                    OrderManager.formatMaxOrders(OrderManager.resolveMaxOrders(plugin, player));
+            case "active_orders" ->
+                    String.valueOf(orderManager.countActiveOrders());
+            default -> null;
+        };
     }
 }

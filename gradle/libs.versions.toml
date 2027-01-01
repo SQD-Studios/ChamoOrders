@@ -6,7 +6,7 @@ shadow = "9.6.1"
 strokk-commands = "2.3.1"
 
 paper-api = "26.3.build.+"
-sqdlib = "4.1.1"
+sqdlib = "4.1.2"
 
 vault = "1.7.1"
 placeholderapi = "2.12.3"

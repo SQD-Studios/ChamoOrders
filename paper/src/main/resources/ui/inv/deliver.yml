@@ -1,0 +1,26 @@
+title: "Confirm Delivery"
+size: 27
+slots:
+  info:
+    slot: 13
+    type: OrderInfo
+    material: STONE
+    name: "%material%"
+    lore: [ ]
+  confirm:
+    slot: 11
+    type: ConfirmDelivery
+    material: LIME_CONCRETE
+    name: "<green>Confirm Delivery"
+    lore:
+      - "<gray>Deliver: <white>%amount%</white> items"
+      - "<gray>You will receive: <white>%total%</white>"
+      - ""
+      - "<gray>Click to confirm"
+  cancel:
+    slot: 15
+    type: CancelDelivery
+    material: RED_CONCRETE
+    name: "<red>Cancel"
+    lore:
+      - "<gray>Return the items to your inventory"

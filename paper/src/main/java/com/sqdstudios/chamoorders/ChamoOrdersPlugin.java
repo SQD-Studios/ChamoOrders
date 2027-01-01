@@ -1,11 +1,14 @@
 package com.sqdstudios.chamoorders;
 
 import com.sqdstudios.chamoorders.api.ChamoOrdersApi;
-import com.sqdstudios.chamoorders.api.database.DatabaseManager;
 import com.sqdstudios.chamoorders.commands.AdminCommandBrigadier;
 import com.sqdstudios.chamoorders.commands.OrderCommandBrigadier;
+import com.sqdstudios.chamoorders.databases.DatabaseManager;
 import com.sqdstudios.chamoorders.databases.MySqlDatabase;
 import com.sqdstudios.chamoorders.databases.SqliteDatabase;
+import com.sqdstudios.chamoorders.api.model.Order;
+import com.sqdstudios.chamoorders.orders.ItemRules;
+import com.sqdstudios.chamoorders.orders.OrderManager;
 import com.sqdstudios.chamoorders.papi.ChamoOrdersPlaceholderApi;
 import com.sqdstudios.sqdlib.paper.chamogui.listener.GuiListener;
 import com.sqdstudios.sqdlib.paper.econ.EconomyUtil;
@@ -20,15 +23,26 @@ import dev.faststats.Metrics;
 import dev.faststats.bukkit.FastStatsBukkit;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import org.bukkit.Bukkit;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jspecify.annotations.NonNull;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 
 public class ChamoOrdersPlugin extends JavaPlugin implements ChamoOrdersApi {
 
     private LanguageUtil languageUtil;
     private DatabaseManager databaseManager;
+    private OrderManager orderManager;
+    private final Map<String, YamlConfiguration> uiConfigs = new HashMap<>();
+    private volatile String orderItemNameTemplate = "%material%";
+    private volatile List<String> orderItemLoreTemplate = List.of();
 
 
     public static final ErrorTracker ERROR_TRACKER = ErrorTracker.contextAware();
@@ -46,27 +60,36 @@ public class ChamoOrdersPlugin extends JavaPlugin implements ChamoOrdersApi {
         new DebugLogger(this);
 
         fastStats.ready();
-        connectDatabase();
+
+        ConfigUtil.loadOrAdapt(this, "config.yml");
+        reloadConfig();
+        init();
+        loadOrderItemTemplate();
+        OrderManager.clearCaches();
+        ItemRules.invalidate();
 
         try {
             new EconomyUtil();
-        } catch (
-                Exception e) { // EconomyUtil throws an exception if it can't find the economy provider, so we want to disable the plugin if it happens
+        } catch (Exception e) { // EconomyUtil throws an exception if it can't find the economy provider, so we want to disable the plugin if it happens
+            LoggerUtil.log(LogType.SEVERE, "Failed to initialize the economy provider: " + e.getMessage());
             // noinspection all
             setEnabled(false);
             return;
         }
 
+        if (!connectDatabase()) {
+            // noinspection all
+            setEnabled(false);
+            return;
+        }
+
+        this.orderManager = new OrderManager(this, databaseManager);
+
+        loadUiFiles();
+
         Bukkit.getServicesManager().register(ChamoOrdersApi.class, this, this, ServicePriority.Normal);
 
-        init();
-
         registerCommands();
-
-        ConfigUtil.loadOrAdapt(this, "config.yml");
-        ConfigUtil.loadDataFile(this, "ui/inv/orders.yml");
-        ConfigUtil.loadDataFile(this, "ui/inv/sellorders.yml");
-
 
         if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             new ChamoOrdersPlaceholderApi(this).register();
@@ -77,10 +100,65 @@ public class ChamoOrdersPlugin extends JavaPlugin implements ChamoOrdersApi {
         LoggerUtil.log(LogType.INFO, "Finished enabling ChamoOrders");
     }
 
+    private void loadUiFiles() {
+        List<String> uiFiles = List.of(
+                "ui/inv/orders.yml",
+                "ui/inv/sellorders.yml",
+                "ui/inv/yourorders.yml",
+                "ui/inv/manageorder.yml",
+                "ui/inv/deliver.yml",
+                "ui/inv/admin.yml",
+                "ui/dialog/search-dialog.yml"
+        );
+        for (String file : uiFiles) {
+            uiConfigs.put(file, ConfigUtil.loadOrAdapt(this, file));
+        }
+    }
+
+    /**
+     * Returns a cached UI configuration, loading it on demand if necessary.
+     * Avoids synchronous YAML I/O on every GUI open.
+     */
+    public @NonNull YamlConfiguration getUiConfig(@NonNull String file) {
+        YamlConfiguration cached = uiConfigs.get(file);
+        if (cached != null) {
+            return cached;
+        }
+        YamlConfiguration loaded = ConfigUtil.loadOrAdapt(this, file);
+        uiConfigs.put(file, loaded);
+        return loaded;
+    }
+
+    private void loadOrderItemTemplate() {
+        orderItemNameTemplate = getConfig().getString("inventory.order-items.name", "%material%");
+        orderItemLoreTemplate = getConfig().getStringList("inventory.order-items.lore").stream()
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    public @NonNull ItemStack renderOrderItem(@NonNull Order order) {
+        return order.orderItem().getItem(order, orderItemNameTemplate, orderItemLoreTemplate);
+    }
+
+    /**
+     * Reloads config, language, UI files and cached rule/template data.
+     */
+    public void reloadResources() {
+        reloadConfig();
+        init();
+        loadOrderItemTemplate();
+        ItemRules.invalidate();
+        OrderManager.clearCaches();
+        uiConfigs.clear();
+        loadUiFiles();
+    }
+
     @Override
     public void onDisable() {
+        if (databaseManager != null) {
+            databaseManager.disconnect();
+        }
         fastStats.shutdown();
-        databaseManager.disconnect();
         getLogger().info(String.format("Disabled Version %s", this.getPluginMeta().getVersion()));
     }
 
@@ -89,31 +167,41 @@ public class ChamoOrdersPlugin extends JavaPlugin implements ChamoOrdersApi {
     }
 
     private void init() {
-        if (languageUtil == null) languageUtil = new LanguageUtil(this);
+        languageUtil = new LanguageUtil(this);
+    }
+
+    public void reloadLanguage() {
+        init();
+    }
+
+    public @NonNull LanguageUtil getLanguageUtil() {
+        return languageUtil;
     }
 
     private void registerCommands() {
         this.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
             AdminCommandBrigadier.register(event.registrar(), this);
-            OrderCommandBrigadier.register(event.registrar(), this, databaseManager);
+            OrderCommandBrigadier.register(event.registrar(), this);
             LoggerUtil.log(LogType.INFO, "Successfully registered commands");
         });
     }
 
-    public void connectDatabase() {
-        switch (getConfig().getString("database.type", "sqlite").toLowerCase()) {
-            case "mysql":
-                this.databaseManager = new MySqlDatabase(this);
-                break;
-            case "sqlite":
-                this.databaseManager = new SqliteDatabase(this);
-                break;
+    public boolean connectDatabase() {
+        try {
+            switch (getConfig().getString("database.type", "sqlite").toLowerCase()) {
+                case "mysql" -> this.databaseManager = new MySqlDatabase(this);
+                default -> this.databaseManager = new SqliteDatabase(this);
+            }
+            databaseManager.connect();
+            return true;
+        } catch (Exception exception) {
+            LoggerUtil.log(LogType.SEVERE, "Could not connect to the database: " + exception.getMessage());
+            return false;
         }
-        databaseManager.connect();
     }
 
     @Override
-    public @NonNull DatabaseManager getDatabaseManager() {
-        return databaseManager;
+    public @NonNull OrderManager getOrderManager() {
+        return orderManager;
     }
 }

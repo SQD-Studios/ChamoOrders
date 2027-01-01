@@ -1,16 +1,38 @@
 title: "<dark_gray>Your Orders"
 size: 54
 
+navigation:
+  previous-page:
+    slot: 48
+    material: RED_STAINED_GLASS_PANE
+    name: "<b><red>Previous Page"
+    lore: [ ]
+  next-page:
+    slot: 50
+    material: GREEN_STAINED_GLASS_PANE
+    name: "<b><green>Next Page"
+    lore: [ ]
+  back:
+    slot: 53
+    material: ARROW
+    name: "<white>Back"
+    lore:
+      - "<gray>Return to the orders menu"
+
+# These items fill the empty order slots in the GUI. The new-order
+# item is shown as many times as the player can still create orders,
+# and every remaining empty slot shows the no-permission item.
 no-permission-for-more-orders:
-  slot: 45
   material: RED_STAINED_GLASS_PANE
   name: "<red>You cannot have more orders"
   lore:
-    -
+    - "<gray>Orders: <white>%current_orders%/%max_orders%"
+    - "<gray>Collect or cancel an order to create a new one"
 
 new-order:
-  slot: 45
   material: GRAY_STAINED_GLASS_PANE
   name: "<aqua>Create a new order"
   lore:
-    -
+    - "<gray>Click to create a new buy order"
+    - ""
+    - "<gray>Orders: <white>%current_orders%/%max_orders%"

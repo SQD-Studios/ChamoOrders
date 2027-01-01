@@ -1,0 +1,36 @@
+title: "<dark_gray>Manage Order"
+size: 27
+slots:
+  info:
+    slot: 11
+    type: OrderInfo
+    material: STONE
+    name: "%material%"
+    lore: [ ]
+  collect:
+    slot: 13
+    type: CollectItems
+    material: CHEST
+    name: "<green>Collect Items"
+    lore:
+      - "<gray>Pending items: <white>%pending%"
+      - "<gray>Delivered: <white>%delivered%/%amount%"
+      - ""
+      - "<gray>Click to collect your delivered items"
+  cancel:
+    slot: 15
+    type: CancelOrder
+    material: BARRIER
+    name: "<red>Cancel Order"
+    lore:
+      - "<gray>Refund: <white>%refund%"
+      - "<gray>Items returned: <white>%pending%"
+      - ""
+      - "<gray>Click to cancel this order"
+  back:
+    slot: 22
+    type: BackSlot
+    material: ARROW
+    name: "<white>Back"
+    lore:
+      - "<gray>Return to your orders"

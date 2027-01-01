@@ -21,7 +21,7 @@ dependencies:
       join-classpath: true
 
 permissions:
-  chamoparty.order:
+  chamoorders.order:
     default: true
 
   chamoorders.admin:

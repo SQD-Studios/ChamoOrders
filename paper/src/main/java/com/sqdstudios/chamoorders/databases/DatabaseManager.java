@@ -1,4 +1,4 @@
-package com.sqdstudios.chamoorders.api.database;
+package com.sqdstudios.chamoorders.databases;
 
 import com.sqdstudios.chamoorders.api.model.Order;
 import org.bukkit.OfflinePlayer;
@@ -15,6 +15,10 @@ public interface DatabaseManager {
     @NonNull CompletableFuture<@NonNull List<@NonNull Order>> getAllOrders();
 
     @NonNull CompletableFuture<Void> addOrder(@NonNull Order order);
+
+    @NonNull CompletableFuture<Void> updateOrder(@NonNull Order order);
+
+    @NonNull CompletableFuture<Void> updateOrderProgress(@NonNull Order order);
 
     @NonNull CompletableFuture<@NonNull List<@NonNull Order>> getPlayerOrders(@NonNull OfflinePlayer offlinePlayer);
 

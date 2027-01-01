@@ -1,2 +1,70 @@
-# This is the english lang file for ChamoOrders
+# This is the English lang file for ChamoOrders
 prefix: "<dark_purple>ChamoOrders</dark_purple>| "
+
+orders:
+  not-found: "<red>This order no longer exists."
+  admin-not-found: "<red>That order no longer exists."
+  already-filled: "<red>This order has already been filled."
+  cannot-deliver-own: "<red>You cannot deliver items to your own order."
+  cannot-collect-own: "<red>You can only collect items from your own orders."
+  cannot-cancel-own: "<red>You can only cancel your own orders."
+  no-matching-items: "You did not provide any matching items."
+  none-matched-placed: "<red>None of the items you put in match this order."
+  nothing-to-collect: "There are no items to collect yet."
+  payment-failed: "The payment could not be completed. Please try again."
+  refund-failed: "The refund could not be completed. Please try again."
+  admin-cancel-pending: "The buyer has uncollected items. They have to collect or cancel the order themselves."
+  limit-reached: "<red>You cannot have more than <white>%max%</white> orders."
+  cannot-create-more: "<red>You cannot create any more orders."
+  enchantments-max: "<red>You can only add up to <white>%max%</white> enchantments to an order."
+  enchantments-not-allowed: "<red>One or more of those enchantments are not allowed."
+  invalid-amount: "<red>Please enter a valid positive whole number."
+  invalid-price: "<red>Please enter a valid positive price."
+  not-enough-money: "<red>You do not have enough money to pay <white>%total%</white>."
+  created: "<green>Order created for <white>%amount%x %material%</white> at <white>%price%</white> each."
+  received-delivery: "<green>Your order for <white>%amount%x %material%</white> received items from <white>%supplier%</white>."
+  delivered: "<green>You delivered <white>%amount%</white> items and received <white>%payout%</white>."
+  filled: "<gray>This order is now completely filled!"
+  delivery-cancelled: "<gray>Delivery cancelled. Your items were returned."
+  collected: "<green>Collected <white>%amount%</white> items."
+  completed-removed: "<gray>This order has been completed and removed."
+  cancelled: "<green>Order cancelled. Refunded <white>%refund%</white> and returned <white>%items%</white> items."
+  admin-cancelled: "<green>Cancelled the order and refunded <white>%refund%</white>."
+  admin-cancelled-owner: "<red>Your order was cancelled by an administrator. You were refunded <white>%refund%</white>."
+  search-none: "Nothing"
+  gui:
+    order-not-found: "<red>Order not found"
+
+sorting:
+  price-per-item: "Highest price per item"
+  total-price: "Highest total price"
+  selected: "<green>➤ %label%</green>"
+  unselected: "<gray>%label%</gray>"
+
+dialogs:
+  confirm:
+    confirm-yes: "<green>Yes"
+    confirm-yes-hover: "Click to confirm your input."
+    confirm-no: "<red>No"
+    confirm-no-hover: "Click to discard your input."
+  cancel-order:
+    title: "<red>Cancel this order?"
+    refund: "<gray>Refund: <white>%refund%"
+    items-returned: "<gray>Items returned: <white>%items%"
+  admin-cancel:
+    title: "<red>Cancel this order?"
+    buyer: "<gray>Buyer: <white>%buyer%"
+    refund: "<gray>Refund: <white>%refund%"
+    uncollected: "<gray>Uncollected items: <white>%items%"
+  create:
+    select-item-title: "<aqua>Select an item"
+    choose-enchantments-title: "<aqua>Choose enchantments"
+    choose-amount-title: "<aqua>Choose an amount"
+    amount-label: "Amount:"
+    choose-price-title: "<aqua>Choose a price per item"
+    price-label: "Price per item:"
+    confirm-title: "<aqua>Confirm your order"
+    confirm-item: "<gray>Item: <white>%item%"
+    confirm-amount: "<gray>Amount: <white>%amount%"
+    confirm-price: "<gray>Price: <white>%price% each"
+    confirm-total: "<gray>Total: <white>%total%"

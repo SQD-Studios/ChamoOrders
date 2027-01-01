@@ -1,0 +1,25 @@
+title: "Admin Orders (Page %page%)"
+size: 54
+slots:
+  nextpage:
+    slot: 53
+    type: NextPage
+    material: GREEN_STAINED_GLASS_PANE
+    name: "<b><green>Next Page"
+    lore: [ ]
+  lastpage:
+    slot: 52
+    type: PreviousPage
+    material: RED_STAINED_GLASS_PANE
+    name: "<b><red>Previous Page"
+    lore: [ ]
+  info:
+    slot: 49
+    type: Decorative
+    material: BOOK
+    name: "<yellow>Admin Orders"
+    lore:
+      - "<gray>Total orders: <white>%total%"
+      - "<gray>Active orders: <white>%active%"
+      - ""
+      - "<gray>Click an order to cancel it"

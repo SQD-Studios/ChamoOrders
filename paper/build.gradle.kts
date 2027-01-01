@@ -26,7 +26,7 @@ tasks {
     runServer {
         downloadPlugins {
             github("MilkBowl", "Vault", "1.7.3", "Vault.jar") // Vault (The economy)
-            modrinth("hXiIvTyT", "2.22.0") // EssentialsX (Vault Economy Provider)
+            modrinth("hXiIvTyT", "2.22.1") // EssentialsX (Vault Economy Provider)
             modrinth("lKEzGugV", "2.12.3") // PlaceholderAPI
             modrinth("Vebnzrzj", "v5.5.53-bukkit") // Luckperms
         }
