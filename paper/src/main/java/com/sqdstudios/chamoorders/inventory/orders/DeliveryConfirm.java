@@ -55,7 +55,7 @@ public class DeliveryConfirm implements GuiListener.ChamoGui {
         this.orderManager = plugin.getOrderManager();
 
         this.config = plugin.getUiConfig("ui/inv/deliver.yml");
-        this.slots = CustomSlotTypes.parseSlots(config.getConfigurationSection("slots"));
+        this.slots = plugin.getUiSlots("ui/inv/deliver.yml");
         this.inventory = Bukkit.createInventory(
                 this,
                 config.getInt("size", 27),

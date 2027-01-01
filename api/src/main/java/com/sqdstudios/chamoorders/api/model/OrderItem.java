@@ -24,6 +24,7 @@ public record OrderItem(
 
     private static final Type gsonType = new TypeToken<Map<String, Integer>>() {
     }.getType();
+
     private static final MiniMessage MINI_MESSAGE = MiniMessage.miniMessage();
     private static final Map<Material, String> MATERIAL_DISPLAY_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
     private static final Map<Material, String> MATERIAL_SEARCH_CACHE = new java.util.concurrent.ConcurrentHashMap<>();

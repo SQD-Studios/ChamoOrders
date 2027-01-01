@@ -9,7 +9,6 @@ import com.sqdstudios.chamoorders.orders.OrderManager;
 import com.sqdstudios.sqdlib.paper.chamogui.config.GuiSlot;
 import com.sqdstudios.sqdlib.paper.chamogui.listener.GuiListener;
 import com.sqdstudios.sqdlib.paper.util.ColorUtil;
-import com.sqdstudios.sqdlib.paper.util.ConfigUtil;
 import com.sqdstudios.sqdlib.paper.util.SchedulerUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -23,12 +22,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 public class OrderSellItems implements GuiListener.ChamoGuiManual {
 
@@ -48,7 +42,7 @@ public class OrderSellItems implements GuiListener.ChamoGuiManual {
 
     public OrderSellItems(Player player, Order order, @Nullable MainOrder mainOrder, ChamoOrdersPlugin plugin) {
         this.config = plugin.getUiConfig("ui/inv/sellorders.yml");
-        this.slots = CustomSlotTypes.parseSlots(config.getConfigurationSection("slots"));
+        this.slots = plugin.getUiSlots("ui/inv/sellorders.yml");
         this.player = player;
         this.order = order;
         this.plugin = plugin;

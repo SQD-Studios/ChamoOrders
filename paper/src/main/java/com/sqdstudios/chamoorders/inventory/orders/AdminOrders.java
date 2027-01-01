@@ -33,6 +33,9 @@ import java.util.Set;
 
 public class AdminOrders implements GuiListener.ChamoGui {
 
+    private static final Comparator<Order> ORDER_COMPARATOR =
+            Comparator.comparing(Order::isFulfilled).thenComparing(Order::orderUuid);
+
     private final ChamoOrdersPlugin plugin;
     private final Player player;
     private final OrderManager orderManager;
@@ -50,7 +53,7 @@ public class AdminOrders implements GuiListener.ChamoGui {
         this.player = player;
         this.orderManager = plugin.getOrderManager();
         this.config = plugin.getUiConfig("ui/inv/admin.yml");
-        this.slots = CustomSlotTypes.parseSlots(config.getConfigurationSection("slots"));
+        this.slots = plugin.getUiSlots("ui/inv/admin.yml");
 
         this.inventory = createInventory();
 
@@ -61,8 +64,6 @@ public class AdminOrders implements GuiListener.ChamoGui {
             }
         }
         this.pagination = new GuiPaginationUtil<>(inventory.getSize(), this::isBorderSlot, reserved);
-
-        refresh();
 
         orderManager.whenLoaded().thenRun(() -> SchedulerUtil.runForEntity(plugin, player, () -> {
             loadItems(true);
@@ -80,9 +81,7 @@ public class AdminOrders implements GuiListener.ChamoGui {
     }
 
     private void loadItems(boolean resetPage) {
-        List<Order> orders = orderManager.getAllOrders().stream()
-                .sorted(Comparator.comparing(Order::isFulfilled).thenComparing(Order::orderUuid))
-                .toList();
+        List<Order> orders = orderManager.getAllOrdersSorted(ORDER_COMPARATOR);
         pagination.setItems(orders);
 
         if (!resetPage && page > 1) {

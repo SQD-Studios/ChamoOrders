@@ -12,13 +12,11 @@ import com.sqdstudios.sqdlib.paper.chamogui.config.SlotType;
 import com.sqdstudios.sqdlib.paper.chamogui.listener.GuiListener;
 import com.sqdstudios.sqdlib.paper.dialog.SimpleDialog;
 import com.sqdstudios.sqdlib.paper.util.ColorUtil;
-import com.sqdstudios.sqdlib.paper.util.ConfigUtil;
 import com.sqdstudios.sqdlib.paper.util.SchedulerUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -28,12 +26,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 public class MainOrder implements GuiListener.ChamoGui {
 
@@ -60,7 +53,7 @@ public class MainOrder implements GuiListener.ChamoGui {
         this.orderManager = plugin.getOrderManager();
         this.player = player;
         this.plugin = plugin;
-        this.slots = CustomSlotTypes.parseSlots(ordersConfig.getConfigurationSection("slots"));
+        this.slots = plugin.getUiSlots("ui/inv/orders.yml");
         this.searchDialog = plugin.getUiConfig("ui/dialog/search-dialog.yml");
 
         this.inventory = createInventory();
@@ -90,8 +83,6 @@ public class MainOrder implements GuiListener.ChamoGui {
                 Set.of()
         );
 
-        refresh();
-
         orderManager.whenLoaded().thenRun(() -> SchedulerUtil.runForEntity(plugin, player, () -> {
             loadItems(true);
             refresh();
@@ -112,10 +103,10 @@ public class MainOrder implements GuiListener.ChamoGui {
     }
 
     private void loadItems(boolean resetPage) {
-        List<Order> activeOrders = orderManager.getActiveOrders().stream()
-                .filter(this::matchesSearchFilter)
-                .sorted(sortMode.comparator())
-                .toList();
+        List<Order> sortedActive = orderManager.getActiveOrders(sortMode.comparator());
+        List<Order> activeOrders = search == null || search.isBlank()
+                ? sortedActive
+                : sortedActive.stream().filter(this::matchesSearchFilter).toList();
 
         pagination.setItems(activeOrders);
 
@@ -242,8 +233,7 @@ public class MainOrder implements GuiListener.ChamoGui {
                     });
                 }
             }
-            case CustomSlotTypes.OpenYourOrderGui ignored ->
-                    new YourOrders(plugin, player, this).open();
+            case CustomSlotTypes.OpenYourOrderGui ignored -> new YourOrders(plugin, player, this).open();
             default -> {
             }
         }
@@ -314,10 +304,6 @@ public class MainOrder implements GuiListener.ChamoGui {
         return inventory;
     }
 
-    public List<GuiSlot> parseSlots(ConfigurationSection section) {
-        return CustomSlotTypes.parseSlots(section);
-    }
-
     private boolean isBorderSlot(int slot) {
         int row = slot / 9;
         int col = slot % 9;
@@ -385,7 +371,7 @@ public class MainOrder implements GuiListener.ChamoGui {
         if (meta != null) {
             meta.customName(ColorUtil.parse(player, def.name(), placeholders));
             meta.lore(def.lore().stream()
-                    .filter(line -> line != null)
+                    .filter(Objects::nonNull)
                     .map(line -> {
                         boolean selected = (line.contains("%most_per_item%") && sortMode == SortMode.PRICE_PER_ITEM)
                                 || (line.contains("%most_paid%") && sortMode == SortMode.TOTAL_PRICE);

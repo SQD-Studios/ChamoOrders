@@ -7,6 +7,7 @@ import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 public final class CustomSlotTypes {
 
@@ -31,7 +32,7 @@ public final class CustomSlotTypes {
             }
 
             List<String> lore = slotSection.getStringList("lore").stream()
-                    .filter(line -> line != null)
+                    .filter(Objects::nonNull)
                     .toList();
 
             slotsList.add(new GuiSlot(

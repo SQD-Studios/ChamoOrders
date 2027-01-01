@@ -14,7 +14,6 @@ import com.sqdstudios.sqdlib.paper.dialog.donutsmp.EnchantmentChoiceDialog;
 import com.sqdstudios.sqdlib.paper.dialog.donutsmp.OneChoiceDialog;
 import com.sqdstudios.sqdlib.paper.econ.EconomyUtil;
 import com.sqdstudios.sqdlib.paper.util.ColorUtil;
-import com.sqdstudios.sqdlib.paper.util.ConfigUtil;
 import com.sqdstudios.sqdlib.paper.util.SchedulerUtil;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
@@ -52,8 +51,13 @@ public class YourOrders implements GuiListener.ChamoGui {
     private final int previousPageSlot;
     private final int nextPageSlot;
     private final int backSlot;
+    private final GuiSlot newOrderDef;
+    private final GuiSlot cannotCreateDef;
+    private final GuiSlot previousPageDef;
+    private final GuiSlot nextPageDef;
+    private final GuiSlot backDef;
 
-    private List<Order> playerOrders = List.of();
+    private List<PageLayout> pages = List.of();
     private int currentPage = 0;
     private boolean currentHasPrev = false;
     private boolean currentHasNext = false;
@@ -72,9 +76,19 @@ public class YourOrders implements GuiListener.ChamoGui {
                 ColorUtil.parse(player, config.getString("title", "<dark_gray>Your Orders"))
         );
 
-        this.previousPageSlot = config.getInt("navigation.previous-page.slot", 48);
-        this.nextPageSlot = config.getInt("navigation.next-page.slot", 50);
-        this.backSlot = config.getInt("navigation.back.slot", 53);
+        this.newOrderDef = readSlot("new-order", 0, Material.GRAY_STAINED_GLASS_PANE,
+                "<aqua>Create a new order");
+        this.cannotCreateDef = readSlot("no-permission-for-more-orders", 0,
+                Material.RED_STAINED_GLASS_PANE, "<red>You cannot have more orders");
+        this.previousPageDef = readSlot("navigation.previous-page", 48,
+                Material.RED_STAINED_GLASS_PANE, "<b><red>Previous Page");
+        this.nextPageDef = readSlot("navigation.next-page", 50,
+                Material.GREEN_STAINED_GLASS_PANE, "<b><green>Next Page");
+        this.backDef = readSlot("navigation.back", 53, Material.ARROW, "<white>Back");
+
+        this.previousPageSlot = previousPageDef.slot();
+        this.nextPageSlot = nextPageDef.slot();
+        this.backSlot = backDef.slot();
 
         refresh();
 
@@ -86,8 +100,8 @@ public class YourOrders implements GuiListener.ChamoGui {
     }
 
     private void reloadItems() {
-        this.playerOrders = orderManager.getPlayerOrders(player);
         this.currentPage = 0;
+        this.pages = buildPages(orderManager.getPlayerOrders(player));
     }
 
     private record PageLayout(List<Integer> slots, List<Order> orders, boolean hasPrev, boolean hasNext) {
@@ -153,18 +167,18 @@ public class YourOrders implements GuiListener.ChamoGui {
         newOrderSlots.clear();
         blockedOrderSlots.clear();
 
-        List<PageLayout> pages = buildPages(playerOrders);
-        if (pages.isEmpty()) {
-            pages = List.of(new PageLayout(orderSlots(false, false), List.of(), false, false));
+        List<PageLayout> currentPages = pages;
+        if (currentPages.isEmpty()) {
+            currentPages = List.of(new PageLayout(orderSlots(false, false), List.of(), false, false));
         }
-        if (currentPage >= pages.size()) {
-            currentPage = pages.size() - 1;
+        if (currentPage >= currentPages.size()) {
+            currentPage = currentPages.size() - 1;
         }
         if (currentPage < 0) {
             currentPage = 0;
         }
 
-        PageLayout layout = pages.get(currentPage);
+        PageLayout layout = currentPages.get(currentPage);
         currentHasPrev = layout.hasPrev();
         currentHasNext = layout.hasNext();
 
@@ -188,38 +202,29 @@ public class YourOrders implements GuiListener.ChamoGui {
         counters.put("max_orders", OrderManager.formatMaxOrders(maxOrders));
 
         int remainingCapacity = maxOrders < 0 ? Integer.MAX_VALUE : Math.max(0, maxOrders - currentOrders);
-        GuiSlot newOrder = readSlot("new-order", 0, Material.GRAY_STAINED_GLASS_PANE,
-                "<aqua>Create a new order");
-        GuiSlot cannotCreate = readSlot("no-permission-for-more-orders", 0,
-                Material.RED_STAINED_GLASS_PANE, "<red>You cannot have more orders");
 
         while (index < available.size()) {
             int slot = available.get(index++);
             if (remainingCapacity > 0) {
-                placeItemAt(slot, newOrder, counters);
+                placeItemAt(slot, newOrderDef, counters);
                 newOrderSlots.add(slot);
                 if (remainingCapacity != Integer.MAX_VALUE) {
                     remainingCapacity--;
                 }
             } else {
-                placeItemAt(slot, cannotCreate, counters);
+                placeItemAt(slot, cannotCreateDef, counters);
                 blockedOrderSlots.add(slot);
             }
         }
 
         if (currentHasPrev) {
-            GuiSlot previous = readSlot("navigation.previous-page", previousPageSlot,
-                    Material.RED_STAINED_GLASS_PANE, "<b><red>Previous Page");
-            placeSlot(previous, counters);
+            placeSlot(previousPageDef, counters);
         }
         if (currentHasNext) {
-            GuiSlot next = readSlot("navigation.next-page", nextPageSlot,
-                    Material.GREEN_STAINED_GLASS_PANE, "<b><green>Next Page");
-            placeSlot(next, counters);
+            placeSlot(nextPageDef, counters);
         }
 
-        GuiSlot back = readSlot("navigation.back", backSlot, Material.ARROW, "<white>Back");
-        placeSlot(back, counters);
+        placeSlot(backDef, counters);
     }
 
     private boolean canCreateMoreOrders() {

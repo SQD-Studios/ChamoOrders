@@ -1,15 +1,17 @@
 package com.sqdstudios.chamoorders;
 
 import com.sqdstudios.chamoorders.api.ChamoOrdersApi;
+import com.sqdstudios.chamoorders.api.model.Order;
 import com.sqdstudios.chamoorders.commands.AdminCommandBrigadier;
 import com.sqdstudios.chamoorders.commands.OrderCommandBrigadier;
 import com.sqdstudios.chamoorders.databases.DatabaseManager;
 import com.sqdstudios.chamoorders.databases.MySqlDatabase;
 import com.sqdstudios.chamoorders.databases.SqliteDatabase;
-import com.sqdstudios.chamoorders.api.model.Order;
+import com.sqdstudios.chamoorders.inventory.config.CustomSlotTypes;
 import com.sqdstudios.chamoorders.orders.ItemRules;
 import com.sqdstudios.chamoorders.orders.OrderManager;
 import com.sqdstudios.chamoorders.papi.ChamoOrdersPlaceholderApi;
+import com.sqdstudios.sqdlib.paper.chamogui.config.GuiSlot;
 import com.sqdstudios.sqdlib.paper.chamogui.listener.GuiListener;
 import com.sqdstudios.sqdlib.paper.econ.EconomyUtil;
 import com.sqdstudios.sqdlib.paper.util.ConfigUtil;
@@ -29,10 +31,10 @@ import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jspecify.annotations.NonNull;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 
 public class ChamoOrdersPlugin extends JavaPlugin implements ChamoOrdersApi {
@@ -40,7 +42,8 @@ public class ChamoOrdersPlugin extends JavaPlugin implements ChamoOrdersApi {
     private LanguageUtil languageUtil;
     private DatabaseManager databaseManager;
     private OrderManager orderManager;
-    private final Map<String, YamlConfiguration> uiConfigs = new HashMap<>();
+    private final Map<String, YamlConfiguration> uiConfigs = new ConcurrentHashMap<>();
+    private final Map<String, List<GuiSlot>> uiSlots = new ConcurrentHashMap<>();
     private volatile String orderItemNameTemplate = "%material%";
     private volatile List<String> orderItemLoreTemplate = List.of();
 
@@ -70,7 +73,8 @@ public class ChamoOrdersPlugin extends JavaPlugin implements ChamoOrdersApi {
 
         try {
             new EconomyUtil();
-        } catch (Exception e) { // EconomyUtil throws an exception if it can't find the economy provider, so we want to disable the plugin if it happens
+        } catch (
+                Exception e) { // EconomyUtil throws an exception if it can't find the economy provider, so we want to disable the plugin if it happens
             LoggerUtil.log(LogType.SEVERE, "Failed to initialize the economy provider: " + e.getMessage());
             // noinspection all
             setEnabled(false);
@@ -115,10 +119,6 @@ public class ChamoOrdersPlugin extends JavaPlugin implements ChamoOrdersApi {
         }
     }
 
-    /**
-     * Returns a cached UI configuration, loading it on demand if necessary.
-     * Avoids synchronous YAML I/O on every GUI open.
-     */
     public @NonNull YamlConfiguration getUiConfig(@NonNull String file) {
         YamlConfiguration cached = uiConfigs.get(file);
         if (cached != null) {
@@ -127,6 +127,30 @@ public class ChamoOrdersPlugin extends JavaPlugin implements ChamoOrdersApi {
         YamlConfiguration loaded = ConfigUtil.loadOrAdapt(this, file);
         uiConfigs.put(file, loaded);
         return loaded;
+    }
+
+    @Override
+    public void reloadConfig() {
+        super.reloadConfig();
+        init();
+        loadOrderItemTemplate();
+        ItemRules.invalidate();
+        OrderManager.clearCaches();
+        uiConfigs.clear();
+        uiSlots.clear();
+        loadUiFiles();
+    }
+
+    public @NonNull List<GuiSlot> getUiSlots(@NonNull String file) {
+        List<GuiSlot> cached = uiSlots.get(file);
+        if (cached != null) {
+            return cached;
+        }
+        List<GuiSlot> parsed = List.copyOf(CustomSlotTypes.parseSlots(
+                getUiConfig(file).getConfigurationSection("slots")
+        ));
+        uiSlots.put(file, parsed);
+        return parsed;
     }
 
     private void loadOrderItemTemplate() {
@@ -140,26 +164,15 @@ public class ChamoOrdersPlugin extends JavaPlugin implements ChamoOrdersApi {
         return order.orderItem().getItem(order, orderItemNameTemplate, orderItemLoreTemplate);
     }
 
-    /**
-     * Reloads config, language, UI files and cached rule/template data.
-     */
-    public void reloadResources() {
-        reloadConfig();
-        init();
-        loadOrderItemTemplate();
-        ItemRules.invalidate();
-        OrderManager.clearCaches();
-        uiConfigs.clear();
-        loadUiFiles();
-    }
-
     @Override
     public void onDisable() {
+        OrderManager.clearCaches();
         if (databaseManager != null) {
             databaseManager.disconnect();
         }
         fastStats.shutdown();
-        getLogger().info(String.format("Disabled Version %s", this.getPluginMeta().getVersion()));
+
+        LoggerUtil.log(LogType.INFO, "Successfully shut down ChamoOrders");
     }
 
     public void registerListeners() {
@@ -168,10 +181,6 @@ public class ChamoOrdersPlugin extends JavaPlugin implements ChamoOrdersApi {
 
     private void init() {
         languageUtil = new LanguageUtil(this);
-    }
-
-    public void reloadLanguage() {
-        init();
     }
 
     public @NonNull LanguageUtil getLanguageUtil() {

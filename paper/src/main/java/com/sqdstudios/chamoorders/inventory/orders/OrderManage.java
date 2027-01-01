@@ -36,7 +36,6 @@ public class OrderManage implements GuiListener.ChamoGui {
     private final MainOrder mainOrder;
     private final OrderManager orderManager;
 
-    private final YamlConfiguration config;
     private final List<GuiSlot> slots;
     private final Map<Integer, GuiSlot> slotMap = new HashMap<>();
     private final Inventory inventory;
@@ -50,8 +49,8 @@ public class OrderManage implements GuiListener.ChamoGui {
         this.mainOrder = mainOrder;
         this.orderManager = plugin.getOrderManager();
 
-        this.config = plugin.getUiConfig("ui/inv/manageorder.yml");
-        this.slots = CustomSlotTypes.parseSlots(config.getConfigurationSection("slots"));
+        YamlConfiguration config = plugin.getUiConfig("ui/inv/manageorder.yml");
+        this.slots = plugin.getUiSlots("ui/inv/manageorder.yml");
         this.inventory = Bukkit.createInventory(
                 this,
                 config.getInt("size", 27),

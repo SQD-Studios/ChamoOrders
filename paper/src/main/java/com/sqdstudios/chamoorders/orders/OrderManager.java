@@ -18,6 +18,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 public final class OrderManager implements com.sqdstudios.chamoorders.api.OrderManager {
 
@@ -27,6 +28,33 @@ public final class OrderManager implements com.sqdstudios.chamoorders.api.OrderM
     private final Map<UUID, Set<UUID>> ordersByPlayer = new ConcurrentHashMap<>();
     private final Set<UUID> activeOrderIds = ConcurrentHashMap.newKeySet();
     private final CompletableFuture<Void> loaded;
+
+    /**
+     * Per-order striped locks. Mutating a single order only contends with operations on orders
+     * that hash to the same stripe instead of serializing every order on one global monitor.
+     */
+    private static final int LOCK_STRIPES = 64;
+    private final Object[] orderLocks = createOrderLocks();
+
+    private final AtomicLong cacheVersion = new AtomicLong();
+    private final Map<Comparator<Order>, CachedView> activeSortedCache = new ConcurrentHashMap<>();
+    private final Map<Comparator<Order>, CachedView> allSortedCache = new ConcurrentHashMap<>();
+    private volatile CachedView activeSnapshot;
+
+    private record CachedView(long version, List<Order> orders) {
+    }
+
+    private static Object[] createOrderLocks() {
+        Object[] locks = new Object[LOCK_STRIPES];
+        for (int i = 0; i < locks.length; i++) {
+            locks[i] = new Object();
+        }
+        return locks;
+    }
+
+    private Object lockFor(@NonNull UUID orderUuid) {
+        return orderLocks[Math.floorMod(orderUuid.hashCode(), orderLocks.length)];
+    }
 
     private static final long LIMIT_CACHE_MILLIS = 5000;
     private static final Map<UUID, CachedLimit> LIMIT_CACHE = new ConcurrentHashMap<>();
@@ -55,38 +83,50 @@ public final class OrderManager implements com.sqdstudios.chamoorders.api.OrderM
         LIMIT_CACHE.clear();
     }
 
-    private synchronized void cacheOrder(@NonNull Order order) {
-        Order previous = orders.put(order.orderUuid(), order);
-        if (previous != null) {
-            removeFromOwnerIndex(previous);
-        }
-        ordersByPlayer
-                .computeIfAbsent(order.owner().getUniqueId(), ignored -> ConcurrentHashMap.newKeySet())
-                .add(order.orderUuid());
-        if (order.remaining() > 0) {
-            activeOrderIds.add(order.orderUuid());
-        } else {
-            activeOrderIds.remove(order.orderUuid());
+    private void cacheOrder(@NonNull Order order) {
+        synchronized (lockFor(order.orderUuid())) {
+            Order previous = orders.put(order.orderUuid(), order);
+            if (previous != null) {
+                removeFromOwnerIndex(previous);
+            }
+            addToOwnerIndex(order);
+            if (order.remaining() > 0) {
+                activeOrderIds.add(order.orderUuid());
+            } else {
+                activeOrderIds.remove(order.orderUuid());
+            }
+            cacheVersion.incrementAndGet();
         }
     }
 
-    private synchronized void uncacheOrder(@NonNull UUID orderUuid) {
-        Order removed = orders.remove(orderUuid);
-        if (removed != null) {
-            removeFromOwnerIndex(removed);
+    private void uncacheOrder(@NonNull UUID orderUuid) {
+        synchronized (lockFor(orderUuid)) {
+            Order removed = orders.remove(orderUuid);
+            if (removed != null) {
+                removeFromOwnerIndex(removed);
+            }
+            activeOrderIds.remove(orderUuid);
+            cacheVersion.incrementAndGet();
         }
-        activeOrderIds.remove(orderUuid);
+    }
+
+    private void addToOwnerIndex(@NonNull Order order) {
+        UUID ownerId = order.owner().getUniqueId();
+        UUID orderUuid = order.orderUuid();
+        ordersByPlayer.compute(ownerId, (ignored, owned) -> {
+            Set<UUID> set = owned == null ? ConcurrentHashMap.newKeySet() : owned;
+            set.add(orderUuid);
+            return set;
+        });
     }
 
     private void removeFromOwnerIndex(@NonNull Order order) {
         UUID ownerId = order.owner().getUniqueId();
-        Set<UUID> owned = ordersByPlayer.get(ownerId);
-        if (owned != null) {
-            owned.remove(order.orderUuid());
-            if (owned.isEmpty()) {
-                ordersByPlayer.remove(ownerId, owned);
-            }
-        }
+        UUID orderUuid = order.orderUuid();
+        ordersByPlayer.computeIfPresent(ownerId, (ignored, owned) -> {
+            owned.remove(orderUuid);
+            return owned.isEmpty() ? null : owned;
+        });
     }
 
     public @NonNull CompletableFuture<Void> whenLoaded() {
@@ -97,15 +137,56 @@ public final class OrderManager implements com.sqdstudios.chamoorders.api.OrderM
         return new ArrayList<>(orders.values());
     }
 
+    /**
+     * Returns all orders sorted with the given comparator, reusing the previous result until the
+     * order cache changes.
+     */
+    public @NonNull List<Order> getAllOrdersSorted(@NonNull Comparator<Order> comparator) {
+        long version = cacheVersion.get();
+        CachedView cached = allSortedCache.get(comparator);
+        if (cached != null && cached.version() == version) {
+            return cached.orders();
+        }
+        List<Order> sorted = orders.values().stream().sorted(comparator).toList();
+        allSortedCache.put(comparator, new CachedView(version, sorted));
+        return sorted;
+    }
+
     public int countAllOrders() {
         return orders.size();
     }
 
     public @NonNull List<Order> getActiveOrders() {
-        return activeOrderIds.stream()
+        long version = cacheVersion.get();
+        CachedView cached = activeSnapshot;
+        if (cached != null && cached.version() == version) {
+            return cached.orders();
+        }
+        List<Order> snapshot = activeOrderIds.stream()
                 .map(orders::get)
                 .filter(Objects::nonNull)
                 .toList();
+        activeSnapshot = new CachedView(version, snapshot);
+        return snapshot;
+    }
+
+    /**
+     * Returns active orders sorted with the given comparator, reusing the previous result until
+     * the order cache changes.
+     */
+    public @NonNull List<Order> getActiveOrders(@NonNull Comparator<Order> comparator) {
+        long version = cacheVersion.get();
+        CachedView cached = activeSortedCache.get(comparator);
+        if (cached != null && cached.version() == version) {
+            return cached.orders();
+        }
+        List<Order> sorted = activeOrderIds.stream()
+                .map(orders::get)
+                .filter(Objects::nonNull)
+                .sorted(comparator)
+                .toList();
+        activeSortedCache.put(comparator, new CachedView(version, sorted));
+        return sorted;
     }
 
     public int countActiveOrders() {
@@ -141,125 +222,134 @@ public final class OrderManager implements com.sqdstudios.chamoorders.api.OrderM
         return databaseManager.addOrder(order);
     }
 
-    public synchronized @NonNull DeliveryResult deliver(@NonNull UUID orderUuid, @NonNull List<ItemStack> offeredItems, @NonNull Player supplier) {
-        int offeredAmount = InventoryUtil.totalAmount(offeredItems);
-        if (offeredAmount <= 0) {
-            return DeliveryResult.failure(Messages.raw(plugin, "orders.no-matching-items"));
-        }
-
-        Order current = orders.get(orderUuid);
-        if (current == null) {
-            return DeliveryResult.failure(Messages.raw(plugin, "orders.not-found"));
-        }
-        if (current.owner().getUniqueId().equals(supplier.getUniqueId())) {
-            return DeliveryResult.failure(Messages.raw(plugin, "orders.cannot-deliver-own"));
-        }
-
-        int deliverable = Math.min(offeredAmount, current.remaining());
-        if (deliverable <= 0) {
-            return DeliveryResult.failure(Messages.raw(plugin, "orders.already-filled"));
-        }
-
-        double payout = current.pricePerItem() * deliverable;
-        EconomyUtil.TransactionType transaction = EconomyUtil.depositPlayer(supplier, payout);
-        if (!transaction.isSuccess()) {
-            return DeliveryResult.failure(Messages.raw(plugin, "orders.payment-failed"));
-        }
-
-        List<ItemStack> deliveredItems = InventoryUtil.takeItems(offeredItems, deliverable);
-        Order updated = current.withDelivered(current.delivered() + deliverable, deliveredItems);
-        cacheOrder(updated);
-        databaseManager.updateOrderProgress(updated);
-
-        Player owner = current.owner().getPlayer();
-        if (owner != null && owner.isOnline()) {
-            Component message = Messages.parse(plugin, owner, "orders.received-delivery", Map.of(
-                    "amount", String.valueOf(deliverable),
-                    "material", prettyMaterial(current),
-                    "supplier", supplier.getName() == null ? "Unknown" : supplier.getName()
-            ));
-            SchedulerUtil.runForEntity(plugin, owner, () -> owner.sendMessage(message), null);
-        }
-
-        return new DeliveryResult(true, updated, deliverable, payout, updated.isFulfilled(), null);
-    }
-
-    public synchronized @NonNull CollectionResult collect(@NonNull UUID orderUuid, @NonNull Player collector) {
-        Order current = orders.get(orderUuid);
-        if (current == null) {
-            return CollectionResult.failure(Messages.raw(plugin, "orders.not-found"));
-        }
-        if (!current.owner().getUniqueId().equals(collector.getUniqueId())) {
-            return CollectionResult.failure(Messages.raw(plugin, "orders.cannot-collect-own"));
-        }
-
-        int pending = current.pendingCollection();
-        if (pending <= 0) {
-            return new CollectionResult(false, current, 0, false, Messages.raw(plugin, "orders.nothing-to-collect"));
-        }
-
-        return giveCollectedItems(current, pending, collector, Messages.raw(plugin, "orders.collected",
-                Map.of("amount", String.valueOf(pending))));
-    }
-
-    public synchronized @NonNull CancelResult cancel(@NonNull UUID orderUuid, @NonNull Player owner) {
-        Order current = orders.get(orderUuid);
-        if (current == null) {
-            return CancelResult.failure(Messages.raw(plugin, "orders.not-found"));
-        }
-        if (!current.owner().getUniqueId().equals(owner.getUniqueId())) {
-            return CancelResult.failure(Messages.raw(plugin, "orders.cannot-cancel-own"));
-        }
-
-        double refund = current.remainingValue();
-        if (refund > 0) {
-            EconomyUtil.TransactionType transaction = EconomyUtil.depositPlayer(owner, refund);
-            if (!transaction.isSuccess()) {
-                return CancelResult.failure(Messages.raw(plugin, "orders.refund-failed"));
+    public @NonNull DeliveryResult deliver(@NonNull UUID orderUuid, @NonNull List<ItemStack> offeredItems, @NonNull Player supplier) {
+        synchronized (lockFor(orderUuid)) {
+            int offeredAmount = InventoryUtil.totalAmount(offeredItems);
+            if (offeredAmount <= 0) {
+                return DeliveryResult.failure(Messages.raw(plugin, "orders.no-matching-items"));
             }
+
+            Order current = orders.get(orderUuid);
+            if (current == null) {
+                return DeliveryResult.failure(Messages.raw(plugin, "orders.not-found"));
+            }
+            if (current.owner().getUniqueId().equals(supplier.getUniqueId())) {
+                return DeliveryResult.failure(Messages.raw(plugin, "orders.cannot-deliver-own"));
+            }
+
+            int deliverable = Math.min(offeredAmount, current.remaining());
+            if (deliverable <= 0) {
+                return DeliveryResult.failure(Messages.raw(plugin, "orders.already-filled"));
+            }
+
+            double payout = current.pricePerItem() * deliverable;
+            EconomyUtil.TransactionType transaction = EconomyUtil.depositPlayer(supplier, payout);
+            if (!transaction.isSuccess()) {
+                return DeliveryResult.failure(Messages.raw(plugin, "orders.payment-failed"));
+            }
+
+            List<ItemStack> deliveredItems = InventoryUtil.takeItems(offeredItems, deliverable);
+            Order updated = current.withDelivered(current.delivered() + deliverable, deliveredItems);
+            cacheOrder(updated);
+            // Only the newly delivered stacks are persisted; the rest are already stored.
+            databaseManager.appendOrderProgress(updated, deliveredItems);
+
+            Player owner = current.owner().getPlayer();
+            if (owner != null && owner.isOnline()) {
+                Component message = Messages.parse(plugin, owner, "orders.received-delivery", Map.of(
+                        "amount", String.valueOf(deliverable),
+                        "material", prettyMaterial(current),
+                        "supplier", supplier.getName() == null ? "Unknown" : supplier.getName()
+                ));
+                SchedulerUtil.runForEntity(plugin, owner, () -> owner.sendMessage(message), null);
+            }
+
+            return new DeliveryResult(true, updated, deliverable, payout, updated.isFulfilled(), null);
         }
-
-        int pending = current.pendingCollection();
-        if (pending > 0) {
-            InventoryUtil.giveOrDrop(owner, pendingItemStacks(current));
-        }
-
-        uncacheOrder(orderUuid);
-        databaseManager.removeOrder(current);
-
-        return new CancelResult(true, current, pending, refund, null);
     }
 
-    public synchronized @NonNull CancelResult adminCancel(@NonNull UUID orderUuid) {
-        Order current = orders.get(orderUuid);
-        if (current == null) {
-            return CancelResult.failure(Messages.raw(plugin, "orders.not-found"));
-        }
-
-        int pending = current.pendingCollection();
-        if (pending > 0) {
-            return CancelResult.failure(Messages.raw(plugin, "orders.admin-cancel-pending"));
-        }
-
-        double refund = current.remainingValue();
-        if (refund > 0) {
-            EconomyUtil.TransactionType transaction = EconomyUtil.depositPlayer(current.owner(), refund);
-            if (!transaction.isSuccess()) {
-                return CancelResult.failure(Messages.raw(plugin, "orders.refund-failed"));
+    public @NonNull CollectionResult collect(@NonNull UUID orderUuid, @NonNull Player collector) {
+        synchronized (lockFor(orderUuid)) {
+            Order current = orders.get(orderUuid);
+            if (current == null) {
+                return CollectionResult.failure(Messages.raw(plugin, "orders.not-found"));
             }
+            if (!current.owner().getUniqueId().equals(collector.getUniqueId())) {
+                return CollectionResult.failure(Messages.raw(plugin, "orders.cannot-collect-own"));
+            }
+
+            int pending = current.pendingCollection();
+            if (pending <= 0) {
+                return new CollectionResult(false, current, 0, false, Messages.raw(plugin, "orders.nothing-to-collect"));
+            }
+
+            return giveCollectedItems(current, pending, collector, Messages.raw(plugin, "orders.collected",
+                    Map.of("amount", String.valueOf(pending))));
         }
+    }
 
-        uncacheOrder(orderUuid);
-        databaseManager.removeOrder(current);
+    public @NonNull CancelResult cancel(@NonNull UUID orderUuid, @NonNull Player owner) {
+        synchronized (lockFor(orderUuid)) {
+            Order current = orders.get(orderUuid);
+            if (current == null) {
+                return CancelResult.failure(Messages.raw(plugin, "orders.not-found"));
+            }
+            if (!current.owner().getUniqueId().equals(owner.getUniqueId())) {
+                return CancelResult.failure(Messages.raw(plugin, "orders.cannot-cancel-own"));
+            }
 
-        Player onlineOwner = current.owner().getPlayer();
-        if (onlineOwner != null && onlineOwner.isOnline()) {
-            Component message = Messages.parse(plugin, onlineOwner, "orders.admin-cancelled-owner",
-                    Map.of("refund", String.valueOf(refund)));
-            SchedulerUtil.runForEntity(plugin, onlineOwner, () -> onlineOwner.sendMessage(message), null);
+            double refund = current.remainingValue();
+            if (refund > 0) {
+                EconomyUtil.TransactionType transaction = EconomyUtil.depositPlayer(owner, refund);
+                if (!transaction.isSuccess()) {
+                    return CancelResult.failure(Messages.raw(plugin, "orders.refund-failed"));
+                }
+            }
+
+            int pending = current.pendingCollection();
+            if (pending > 0) {
+                InventoryUtil.giveOrDrop(owner, pendingItemStacks(current));
+            }
+
+            uncacheOrder(orderUuid);
+            databaseManager.removeOrder(current);
+
+            return new CancelResult(true, current, pending, refund, null);
         }
+    }
 
-        return new CancelResult(true, current, 0, refund, null);
+    public @NonNull CancelResult adminCancel(@NonNull UUID orderUuid) {
+        synchronized (lockFor(orderUuid)) {
+            Order current = orders.get(orderUuid);
+            if (current == null) {
+                return CancelResult.failure(Messages.raw(plugin, "orders.not-found"));
+            }
+
+            int pending = current.pendingCollection();
+            if (pending > 0) {
+                return CancelResult.failure(Messages.raw(plugin, "orders.admin-cancel-pending"));
+            }
+
+            double refund = current.remainingValue();
+            if (refund > 0) {
+                EconomyUtil.TransactionType transaction = EconomyUtil.depositPlayer(current.owner(), refund);
+                if (!transaction.isSuccess()) {
+                    return CancelResult.failure(Messages.raw(plugin, "orders.refund-failed"));
+                }
+            }
+
+            uncacheOrder(orderUuid);
+            databaseManager.removeOrder(current);
+
+            Player onlineOwner = current.owner().getPlayer();
+            if (onlineOwner != null && onlineOwner.isOnline()) {
+                Component message = Messages.parse(plugin, onlineOwner, "orders.admin-cancelled-owner",
+                        Map.of("refund", String.valueOf(refund)));
+                SchedulerUtil.runForEntity(plugin, onlineOwner, () -> onlineOwner.sendMessage(message), null);
+            }
+
+            return new CancelResult(true, current, 0, refund, null);
+        }
     }
 
     private CollectionResult giveCollectedItems(Order current, int pending, Player collector, String successMessage) {
@@ -309,6 +399,9 @@ public final class OrderManager implements com.sqdstudios.chamoorders.api.OrderM
                 resolved = i;
                 break;
             }
+        }
+        if (LIMIT_CACHE.size() > 256) {
+            LIMIT_CACHE.entrySet().removeIf(entry -> entry.getValue().expiresAt() <= now);
         }
         LIMIT_CACHE.put(player.getUniqueId(), new CachedLimit(resolved, now + LIMIT_CACHE_MILLIS));
         return resolved;

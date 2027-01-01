@@ -3,6 +3,7 @@ package com.sqdstudios.chamoorders.orders;
 import com.sqdstudios.chamoorders.api.model.OrderItem;
 import org.bukkit.Material;
 import org.bukkit.block.BlockState;
+import org.bukkit.block.Container;
 import org.bukkit.block.ShulkerBox;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
@@ -165,12 +166,12 @@ public final class InventoryUtil {
         }
 
         BlockState blockState = blockStateMeta.getBlockState();
-        if (!(blockState instanceof ShulkerBox shulkerBox)) {
+        if (!(blockState instanceof Container container)) {
             return stack.clone();
         }
 
         int remainingBefore = state.remaining;
-        Inventory inventory = shulkerBox.getInventory();
+        Inventory inventory = container.getInventory();
         for (int slot = 0; slot < inventory.getSize() && state.remaining > 0; slot++) {
             ItemStack content = inventory.getItem(slot);
             if (content == null || content.getType() == Material.AIR) {
@@ -189,7 +190,7 @@ public final class InventoryUtil {
             return stack.clone();
         }
 
-        blockStateMeta.setBlockState(shulkerBox);
+        blockStateMeta.setBlockState(container);
         single.setItemMeta(blockStateMeta);
         return single;
     }

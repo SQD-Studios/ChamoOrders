@@ -24,10 +24,6 @@ public final class ItemRules {
         snapshot = null;
     }
 
-    public static boolean isMaterialAllowed(Plugin plugin, Material material) {
-        return snapshot(plugin).isMaterialAllowed(material);
-    }
-
     public static boolean isEnchantmentAllowed(Plugin plugin, Enchantment enchantment) {
         return snapshot(plugin).isEnchantmentAllowed(enchantment);
     }

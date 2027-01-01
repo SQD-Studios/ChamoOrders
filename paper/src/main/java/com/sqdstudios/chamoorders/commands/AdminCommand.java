@@ -30,7 +30,7 @@ public class AdminCommand {
     @Executes("reload")
     @Permission("chamoorders.admin.reload")
     public void reload(CommandSender sender) {
-        plugin.reloadResources();
+        plugin.reloadConfig();
         sender.sendMessage(ColorUtil.parse("<green>Successfully reloaded the configurations!"));
     }
 }

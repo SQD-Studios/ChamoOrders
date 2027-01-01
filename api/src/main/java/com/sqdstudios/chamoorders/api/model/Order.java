@@ -28,7 +28,7 @@ public record Order(
         orderUuid = Objects.requireNonNull(orderUuid);
         if (pendingItems == null || pendingItems.isEmpty()) {
             pendingItems = List.of();
-        } else if (!(pendingItems instanceof OwnedItems)) {
+        } else if (!(pendingItems instanceof OwnedItemList)) {
             pendingItems = new OwnedItems(copyItems(pendingItems));
         }
     }
@@ -67,16 +67,14 @@ public record Order(
                 copy.add(item.clone());
             }
         }
-        return copy;
+        return copy.isEmpty() ? List.of() : new OwnedItems(copy);
     }
 
-    /**
-     * Unmodifiable list that marks items as already owned/cloned by an Order instance.
-     * This lets derived orders reuse the existing pending item stacks instead of
-     * re-cloning the whole list on every delivery (which made large orders O(n^2)).
-     */
+    private interface OwnedItemList {
+    }
+
     private static final class OwnedItems extends java.util.AbstractList<ItemStack>
-            implements java.util.RandomAccess {
+            implements java.util.RandomAccess, OwnedItemList {
         private final List<ItemStack> delegate;
 
         private OwnedItems(List<ItemStack> delegate) {
@@ -91,6 +89,99 @@ public record Order(
         @Override
         public int size() {
             return delegate.size();
+        }
+    }
+
+    private static final class ConcatItems extends java.util.AbstractList<ItemStack>
+            implements OwnedItemList {
+        private final List<ItemStack> left;
+        private final List<ItemStack> right;
+        private final int size;
+        private final int height;
+
+        private ConcatItems(List<ItemStack> left, List<ItemStack> right) {
+            this.left = left;
+            this.right = right;
+            this.size = left.size() + right.size();
+            this.height = Math.max(heightOf(left), heightOf(right)) + 1;
+        }
+
+        private static int heightOf(List<ItemStack> list) {
+            if (list instanceof ConcatItems concat) {
+                return concat.height;
+            }
+            return list.isEmpty() ? 0 : 1;
+        }
+
+        private static List<ItemStack> concat(List<ItemStack> left, List<ItemStack> right) {
+            if (left.isEmpty()) {
+                return right;
+            }
+            if (right.isEmpty()) {
+                return left;
+            }
+
+            int leftHeight = heightOf(left);
+            int rightHeight = heightOf(right);
+            if (leftHeight > rightHeight + 1 && left instanceof ConcatItems leftNode) {
+                return balance(leftNode.left, concat(leftNode.right, right));
+            }
+            if (rightHeight > leftHeight + 1 && right instanceof ConcatItems rightNode) {
+                return balance(concat(left, rightNode.left), rightNode.right);
+            }
+            return new ConcatItems(left, right);
+        }
+
+        private static List<ItemStack> balance(List<ItemStack> left, List<ItemStack> right) {
+            int leftHeight = heightOf(left);
+            int rightHeight = heightOf(right);
+            if (leftHeight > rightHeight + 1 && left instanceof ConcatItems leftNode) {
+                if (heightOf(leftNode.left) >= heightOf(leftNode.right)) {
+                    return new ConcatItems(leftNode.left, new ConcatItems(leftNode.right, right));
+                }
+                if (leftNode.right instanceof ConcatItems middle) {
+                    return new ConcatItems(
+                            new ConcatItems(leftNode.left, middle.left),
+                            new ConcatItems(middle.right, right)
+                    );
+                }
+            }
+            if (rightHeight > leftHeight + 1 && right instanceof ConcatItems rightNode) {
+                if (heightOf(rightNode.right) >= heightOf(rightNode.left)) {
+                    return new ConcatItems(new ConcatItems(left, rightNode.left), rightNode.right);
+                }
+                if (rightNode.left instanceof ConcatItems middle) {
+                    return new ConcatItems(
+                            new ConcatItems(left, middle.left),
+                            new ConcatItems(middle.right, rightNode.right)
+                    );
+                }
+            }
+            return new ConcatItems(left, right);
+        }
+
+        @Override
+        public ItemStack get(int index) {
+            if (index < 0 || index >= size) {
+                throw new IndexOutOfBoundsException(index);
+            }
+            List<ItemStack> node = this;
+            int remaining = index;
+            while (node instanceof ConcatItems concat) {
+                int leftSize = concat.left.size();
+                if (remaining < leftSize) {
+                    node = concat.left;
+                } else {
+                    remaining -= leftSize;
+                    node = concat.right;
+                }
+            }
+            return node.get(remaining);
+        }
+
+        @Override
+        public int size() {
+            return size;
         }
     }
 
@@ -119,11 +210,8 @@ public record Order(
     }
 
     public @NonNull Order withDelivered(int newDelivered, @NonNull List<ItemStack> addedItems) {
-        List<ItemStack> combined = new ArrayList<>(pendingItems.size() + addedItems.size());
-        combined.addAll(pendingItems);
-        combined.addAll(copyItems(addedItems));
-        return new Order(orderItem, pricePerItem, amount, newDelivered, collected, owner, orderUuid,
-                new OwnedItems(combined));
+        List<ItemStack> combined = ConcatItems.concat(pendingItems, copyItems(addedItems));
+        return new Order(orderItem, pricePerItem, amount, newDelivered, collected, owner, orderUuid, combined);
     }
 
     public @NonNull Order withDelivered(int newDelivered) {
